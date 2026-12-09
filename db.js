@@ -2,38 +2,76 @@ const fs = require("fs");
 const path = require("path");
 const initSqlJs = require("sql.js");
 
-const dbPath = path.join(__dirname, "quiz_app.db");
+const DB_FILE = path.join(__dirname, "quiz_app.db");
 
-let sqlPromise = null;
-function getSql() {
-    if (!sqlPromise) {
-        sqlPromise = initSqlJs();
+function createWrapper(SQL, rawDb) {
+  function save() {
+    const data = rawDb.export();
+    fs.writeFileSync(DB_FILE, Buffer.from(data));
+  }
+
+  function run(sql, params = []) {
+    const stmt = rawDb.prepare(sql);
+    stmt.bind(params);
+    while (stmt.step()) {
+      // Advance statements that return rows
     }
-    return sqlPromise;
+    stmt.free();
+
+    const idStmt = rawDb.prepare("SELECT last_insert_rowid() AS id");
+    let lastInsertRowid = 0;
+    if (idStmt.step()) {
+      lastInsertRowid = Number(idStmt.getAsObject().id || 0);
+    }
+    idStmt.free();
+
+    const changes = rawDb.getRowsModified();
+    save();
+    return { lastInsertRowid, changes };
+  }
+
+  function get(sql, params = []) {
+    const stmt = rawDb.prepare(sql);
+    stmt.bind(params);
+    let row = null;
+    if (stmt.step()) {
+      row = stmt.getAsObject();
+    }
+    stmt.free();
+    return row;
+  }
+
+  function all(sql, params = []) {
+    const stmt = rawDb.prepare(sql);
+    stmt.bind(params);
+    const rows = [];
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject());
+    }
+    stmt.free();
+    return rows;
+  }
+
+  return { rawDb, run, get, all, save };
 }
 
-async function openDb() {
-    const SQL = await getSql();
-    const db = fs.existsSync(dbPath)
-        ? new SQL.Database(fs.readFileSync(dbPath))
-        : new SQL.Database();
-
-    db.run("PRAGMA foreign_keys = ON;");
-    db.run(`
+function initSchema(wrapper) {
+  wrapper.rawDb.run(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'student',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS quizzes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       owner_id TEXT NOT NULL,
       topic TEXT NOT NULL,
-      source_text TEXT NOT NULL
+      source_text TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS questions (
@@ -63,40 +101,21 @@ async function openDb() {
       FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
     );
   `);
-
-    function save() {
-        const data = db.export();
-        fs.writeFileSync(dbPath, Buffer.from(data));
-    }
-
-    function all(sql, params = []) {
-        const stmt = db.prepare(sql);
-        stmt.bind(params);
-        const rows = [];
-        while (stmt.step()) {
-            rows.push(stmt.getAsObject());
-        }
-        stmt.free();
-        return rows;
-    }
-
-    function get(sql, params = []) {
-        const rows = all(sql, params);
-        return rows[0] || null;
-    }
-
-    function run(sql, params = []) {
-        db.run(sql, params);
-        const lastIdRow = get("SELECT last_insert_rowid() AS id");
-        const changesRow = get("SELECT changes() AS changes");
-        save();
-        return {
-            lastInsertRowid: lastIdRow ? lastIdRow.id : null,
-            changes: changesRow ? changesRow.changes : 0
-        };
-    }
-
-    return { raw: db, all, get, run, save };
+  wrapper.save();
 }
 
-module.exports = { openDb };
+async function openDb() {
+  const SQL = await initSqlJs();
+  let rawDb;
+  if (fs.existsSync(DB_FILE)) {
+    const fileBuffer = fs.readFileSync(DB_FILE);
+    rawDb = new SQL.Database(fileBuffer);
+  } else {
+    rawDb = new SQL.Database();
+  }
+  const wrapper = createWrapper(SQL, rawDb);
+  initSchema(wrapper);
+  return wrapper;
+}
+
+module.exports = { openDb, DB_FILE };
