@@ -1,0 +1,14 @@
+{
+    "name": "smart-quiz-generator",
+    "version": "1.0.0",
+    "description": "Smart Quiz Generator",
+    "main": "server.js",
+    "scripts": {
+        "start": "node server.js",
+        "seed": "node seed.js"
+    },
+    "dependencies": {
+        "express": "^4.21.0",
+        "sql.js": "^1.12.0"
+    }
+}

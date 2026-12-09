@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Quiz - Smart Quiz Generator</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/create.html">
+                <span class="brand-logo">SQ</span>
+                <span>
+                    <span class="brand-title">Smart Quiz Generator</span>
+                    <span class="brand-sub">Super 300 Promptathon</span>
+                </span>
+            </a>
+            <nav>
+                <a href="/login.html" id="navLogin">Login</a>
+                <a href="/create.html" class="active">Create Quiz</a>
+                <a href="/quiz.html?quizId=1">Take Quiz</a>
+                <a href="/results.html?attemptId=1">Results</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="page-header">
+            <h1>Turn Study Notes into Active-Recall Quizzes</h1>
+            <p>
+                Upload PDF, Word, PPTX, or text notes — or paste lecture points — to generate grounded practice
+                questions without pre-quiz spoilers.
+                <span class="badge">AI Mode: Labelled Mock</span>
+            </p>
+        </div>
+
+        <div class="card overview-card">
+            <span class="question-number">Problem &amp; Solution (10-Mark Core)</span>
+            <p class="overview-summary">
+                <strong>Problem:</strong> Students re-read dense lecture PDFs, slides, and notes passively and only
+                discover gaps during exams.
+                <strong>Solution:</strong> Smart Quiz Generator converts exact course notes into active-recall quizzes,
+                conceals answers/explanations until submission, and explains mistakes right after grading.
+            </p>
+            <div class="actions-row overview-actions">
+                <button type="button" class="btn-secondary" id="presetDigitalBtn">Load Sample: Digital Adders</button>
+                <button type="button" class="btn-secondary" id="presetDbmsBtn">Load Sample: DBMS Keys &amp; 3NF</button>
+                <button type="button" class="btn-secondary" id="togglePromptBtn">Inspect Prompt Engineering</button>
+            </div>
+
+            <div id="promptBlueprint" class="explanation-box prompt-blueprint is-hidden">
+                <strong>Prompt Engineering &amp; AI Pipeline Design:</strong>
+                <ul class="prompt-list">
+                    <li><strong>System Grounding Rule:</strong> Questions and explanations anchor strictly to extracted
+                        course sentences/excerpts rather than outside trivia.</li>
+                    <li><strong>Anti-Spoiler Flow:</strong> <code>GET /api/quizzes/:id?view=take</code> strips answer
+                        keys and explanations before submission; <code>results.html</code> reveals them post-grading.
+                    </li>
+                    <li><strong>Deterministic Reliability:</strong> Uses a structured <code>labelled-mock</code>
+                        generator + <code>sql.js</code> persistence so demos never fail due to missing API keys or
+                        native build issues.</li>
+                </ul>
+            </div>
+        </div>
+
+        <form id="createForm" class="card" action="#" novalidate>
+            <div class="field-group">
+                <label for="topic">Topic Title <span class="hint">(Optional - auto-detected if blank)</span></label>
+                <input id="topic" name="topic" type="text" placeholder="e.g., Half Adder & Full Adder Circuits">
+            </div>
+
+            <div class="field-group">
+                <label for="questionCount">Quiz Length / Section Size <span class="hint">(Choose number of
+                        questions)</span></label>
+                <select id="questionCount" name="questionCount">
+                    <option value="3">3 Questions (Quick Sprint)</option>
+                    <option value="5" selected>5 Questions (Standard Practice)</option>
+                    <option value="8">8 Questions (Deep Revision)</option>
+                    <option value="10">10 Questions (Full Set)</option>
+                </select>
+            </div>
+
+            <div class="field-group">
+                <label for="notesFile">Load From Document <span class="hint">(.pdf, .docx, .pptx, .txt, .md, .csv,
+                        .json)</span></label>
+                <div class="actions-row file-actions">
+                    <input id="notesFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.csv,.json,.log">
+                    <button type="button" class="btn-secondary" id="clearNotesBtn">Clear Notes</button>
+                </div>
+                <span class="hint" id="fileStatus"></span>
+            </div>
+
+            <div class="field-group">
+                <label for="notes">Course Notes * <span class="hint">(Paste text or load a file/preset
+                        above)</span></label>
+                <textarea id="notes" name="notes" rows="8"
+                    placeholder="Paste your unit notes, key definitions, or formulas here..."></textarea>
+            </div>
+
+            <div class="actions-row">
+                <span class="hint" id="charCount">0 characters</span>
+                <button id="submitBtn" type="submit">Generate Practice Quiz</button>
+            </div>
+
+            <div id="errorBox" class="error is-hidden"></div>
+        </form>
+
+        <div class="card">
+            <span class="question-number">Recent Quizzes</span>
+            <div id="recentQuizzes" class="hint recent-quizzes">Loading recent quizzes...</div>
+        </div>
+    </main>
+
+    <script>
+        if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+
+        const form = document.getElementById("createForm");
+        const topicInput = document.getElementById("topic");
+        const questionCountSelect = document.getElementById("questionCount");
+        const notesFileInput = document.getElementById("notesFile");
+        const clearNotesBtn = document.getElementById("clearNotesBtn");
+        const fileStatus = document.getElementById("fileStatus");
+        const notesInput = document.getElementById("notes");
+        const charCount = document.getElementById("charCount");
+        const errorBox = document.getElementById("errorBox");
+        const submitBtn = document.getElementById("submitBtn");
+        const promptBlueprint = document.getElementById("promptBlueprint");
+        const recentQuizzesEl = document.getElementById("recentQuizzes");
+
+        function getActiveUser() {
+            try {
+                return JSON.parse(localStorage.getItem("sqg_user") || "null");
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function getActiveUserId() {
+            const u = getActiveUser();
+            return (u && u.user_id) ? u.user_id : "guest_student";
+        }
+
+        const activeUser = getActiveUser();
+        if (activeUser && activeUser.name) {
+            document.getElementById("navLogin").textContent = activeUser.name;
+        }
+
+        function updateCharCount() {
+            const len = notesInput.value.trim().length;
+            charCount.textContent = len + " character" + (len === 1 ? "" : "s");
+        }
+
+        notesInput.addEventListener("input", updateCharCount);
+
+        document.getElementById("togglePromptBtn").addEventListener("click", function () {
+            promptBlueprint.classList.toggle("is-hidden");
+        });
+
+        document.getElementById("presetDigitalBtn").addEventListener("click", function () {
+            topicInput.value = "Half Adder & Full Adder Circuits";
+            notesInput.value =
+                "A half adder adds two single binary bits (A and B) and produces a Sum (A XOR B) and Carry (A AND B).\n" +
+                "A full adder adds three binary bits—two significant bits plus a Carry-in (Cin)—producing Sum and Carry-out (Cout).\n" +
+                "Two half adders and an OR gate can be combined to construct a full adder circuit.\n" +
+                "Full adders can be cascaded to build multi-bit ripple carry adders for binary arithmetic.";
+            fileStatus.textContent = "Loaded sample preset: Digital Adders";
+            updateCharCount();
+        });
+
+        document.getElementById("presetDbmsBtn").addEventListener("click", function () {
+            topicInput.value = "Relational Keys & Normalization (1NF, 2NF, 3NF)";
+            notesInput.value =
+                "A primary key uniquely identifies each row in a relational table and cannot contain NULL values.\n" +
+                "First Normal Form (1NF) requires atomic column values and eliminates repeating groups.\n" +
+                "Second Normal Form (2NF) requires 1NF and removes partial dependencies of non-key attributes on part of a composite key.\n" +
+                "Third Normal Form (3NF) requires 2NF and removes transitive dependencies between non-key attributes.";
+            fileStatus.textContent = "Loaded sample preset: DBMS Keys & 3NF";
+            updateCharCount();
+        });
+
+        clearNotesBtn.addEventListener("click", function () {
+            notesInput.value = "";
+            notesFileInput.value = "";
+            fileStatus.textContent = "";
+            hideError();
+            updateCharCount();
+        });
+
+        function hideError() {
+            errorBox.classList.add("is-hidden");
+        }
+
+        function showError(msg) {
+            errorBox.textContent = msg;
+            errorBox.classList.remove("is-hidden");
+        }
+
+        async function extractPdfText(file) {
+            if (!window.pdfjsLib) {
+                throw new Error("PDF parser library failed to load. Check internet connection or paste text manually.");
+            }
+            const buffer = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+            const pagesText = [];
+            for (let p = 1; p <= pdf.numPages; p += 1) {
+                const page = await pdf.getPage(p);
+                const content = await page.getTextContent();
+                const line = content.items.map(function (item) { return item.str || ""; }).join(" ").trim();
+                if (line) pagesText.push(line);
+            }
+            return pagesText.join("\n\n");
+        }
+
+        async function extractDocxText(file) {
+            if (!window.mammoth) {
+                throw new Error("Word (.docx) parser library failed to load. Check internet connection or paste text manually.");
+            }
+            const buffer = await file.arrayBuffer();
+            const result = await window.mammoth.extractRawText({ arrayBuffer: buffer });
+            return String(result.value || "");
+        }
+
+        function decodeXmlEntities(str) {
+            return String(str || "")
+                .split("&amp;").join("&")
+                .split("&lt;").join("<")
+                .split("&gt;").join(">")
+                .split("&quot;").join('"')
+                .split("&apos;").join("'");
+        }
+
+        async function extractPptxText(file) {
+            if (!window.JSZip) {
+                throw new Error("PPTX parser library failed to load. Check internet connection or paste text manually.");
+            }
+            const buffer = await file.arrayBuffer();
+            const zip = await window.JSZip.loadAsync(buffer);
+            const slideNames = Object.keys(zip.files)
+                .filter(function (name) { return /^ppt\/slides\/slide\d+\.xml$/i.test(name); })
+                .sort(function (a, b) {
+                    const na = Number((a.match(/\d+/) || ["0"])[0]);
+                    const nb = Number((b.match(/\d+/) || ["0"])[0]);
+                    return na - nb;
+                });
+
+            const slidesOutput = [];
+            for (let i = 0; i < slideNames.length; i += 1) {
+                const xmlStr = await zip.files[slideNames[i]].async("string");
+                const matches = xmlStr.match(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g) || [];
+                const slideWords = matches
+                    .map(function (tag) {
+                        return decodeXmlEntities(tag.replace(/<a:t[^>]*>/, "").replace(/<\/a:t>/, ""));
+                    })
+                    .join(" ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+                if (slideWords) {
+                    slidesOutput.push("Slide " + (i + 1) + ": " + slideWords);
+                }
+            }
+            return slidesOutput.join("\n\n");
+        }
+
+        async function extractFileContent(file) {
+            const lower = file.name.toLowerCase();
+            if (lower.endsWith(".pdf")) return extractPdfText(file);
+            if (lower.endsWith(".docx")) return extractDocxText(file);
+            if (lower.endsWith(".pptx")) return extractPptxText(file);
+            if (lower.endsWith(".doc") || lower.endsWith(".ppt")) {
+                throw new Error("Legacy .doc/.ppt binary files aren't supported directly in-browser. Save as .docx or .pptx, or paste text.");
+            }
+            return new Promise(function (resolve, reject) {
+                const reader = new FileReader();
+                reader.onload = function (ev) { resolve(String(ev.target.result || "")); };
+                reader.onerror = function () { reject(new Error("Could not read the selected file.")); };
+                reader.readAsText(file);
+            });
+        }
+
+        notesFileInput.addEventListener("change", async function () {
+            hideError();
+            const file = notesFileInput.files && notesFileInput.files[0];
+            if (!file) return;
+
+            if (file.size > 10 * 1024 * 1024) {
+                showError("File is too large (max 10 MB). Please choose a smaller file.");
+                notesFileInput.value = "";
+                return;
+            }
+
+            fileStatus.textContent = "Extracting text from " + file.name + "...";
+            try {
+                const extracted = await extractFileContent(file);
+                if (!extracted || !extracted.trim()) {
+                    fileStatus.textContent = "";
+                    showError("No readable text found in " + file.name + " (scanned/image-only PDFs or slides need OCR or pasted text).");
+                    return;
+                }
+
+                notesInput.value = notesInput.value.trim().length > 0
+                    ? notesInput.value.trimEnd() + "\n\n" + extracted.trim()
+                    : extracted.trim();
+
+                if (!topicInput.value.trim()) {
+                    topicInput.value = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ");
+                }
+
+                fileStatus.textContent = "Loaded text from: " + file.name;
+                updateCharCount();
+            } catch (err) {
+                fileStatus.textContent = "";
+                showError(err && err.message ? err.message : "Failed to extract text from file.");
+            }
+        });
+
+        async function loadRecentQuizzes() {
+            try {
+                const res = await fetch("/api/quizzes");
+                const data = await res.json();
+                const list = Array.isArray(data.quizzes) ? data.quizzes : [];
+                if (list.length === 0) {
+                    recentQuizzesEl.textContent = "No quizzes created yet. Generate one above!";
+                    return;
+                }
+                recentQuizzesEl.innerHTML = list
+                    .map(function (q) {
+                        return (
+                            '<div class="recent-quiz-item">' +
+                            '<div><strong>' + q.topic + '</strong> <span class="hint">(' + q.question_count + ' Qs &middot; ' + q.owner_id + ')</span></div>' +
+                            '<a class="btn-secondary btn-compact" href="/quiz.html?quizId=' + encodeURIComponent(q.id) + '">Start Quiz</a>' +
+                            '</div>'
+                        );
+                    })
+                    .join("");
+            } catch (err) {
+                recentQuizzesEl.textContent = "Could not load recent quizzes.";
+            }
+        }
+
+        form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            hideError();
+
+            const topic = topicInput.value;
+            const source_text = notesInput.value;
+            const question_count = Number(questionCountSelect.value) || 5;
+
+            if (!source_text || source_text.trim().length === 0) {
+                showError("Please enter course notes before creating a quiz. Empty notes are not allowed.");
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Generating Quiz...";
+
+            try {
+                const res = await fetch("/api/quizzes", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-user-id": getActiveUserId()
+                    },
+                    body: JSON.stringify({
+                        topic: topic,
+                        source_text: source_text,
+                        question_count: question_count
+                    })
+                });
+
+                const data = await res.json();
+                if (!res.ok) {
+                    showError(data.error || "Failed to generate quiz.");
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = "Generate Practice Quiz";
+                    return;
+                }
+
+                window.location.href = "/quiz.html?quizId=" + encodeURIComponent(data.id);
+            } catch (err) {
+                showError("Network error while contacting the server. Is the server running?");
+                submitBtn.disabled = false;
+                submitBtn.textContent = "Generate Practice Quiz";
+            }
+        });
+
+        loadRecentQuizzes();
+    </script>
+</body>
+
+</html>

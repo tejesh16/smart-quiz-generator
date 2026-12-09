@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Take Quiz - Smart Quiz Generator</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/create.html">
+                <span class="brand-logo">SQ</span>
+                <span>
+                    <span class="brand-title">Smart Quiz Generator</span>
+                    <span class="brand-sub">Super 300 Promptathon</span>
+                </span>
+            </a>
+            <nav>
+                <a href="/login.html">Login</a>
+                <a href="/create.html">Create Quiz</a>
+                <a href="/quiz.html" id="navTake" class="active">Take Quiz</a>
+                <a href="/results.html?attemptId=1">Results</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="page-header">
+            <h1 id="title">Loading Quiz...</h1>
+            <p id="subtitle">Answer each question carefully. Explanations appear after you submit.</p>
+        </div>
+
+        <form id="quizForm">
+            <div id="questionsList"></div>
+            <div id="submitRow" class="actions-row is-hidden">
+                <span class="hint">Select one choice per question to submit.</span>
+                <button id="submitBtn" type="submit">Submit Quiz &amp; View Explanations</button>
+            </div>
+        </form>
+        <div id="err" class="error is-hidden"></div>
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const quizId = params.get("quizId") || "1";
+
+        document.getElementById("navTake").href = "/quiz.html?quizId=" + encodeURIComponent(quizId);
+
+        const errBox = document.getElementById("err");
+        let questions = [];
+
+        function escapeHtml(str) {
+            return String(str || "")
+                .split("&").join("&amp;")
+                .split("<").join("&lt;")
+                .split(">").join("&gt;")
+                .split('"').join("&quot;");
+        }
+
+        function hideError() {
+            errBox.classList.add("is-hidden");
+        }
+
+        function showError(msg) {
+            errBox.textContent = msg;
+            errBox.classList.remove("is-hidden");
+        }
+
+        async function init() {
+            hideError();
+            try {
+                const res = await fetch("/api/quizzes/" + encodeURIComponent(quizId) + "?view=take");
+                const data = await res.json();
+
+                if (!res.ok) {
+                    document.getElementById("title").textContent = "Quiz Unavailable";
+                    showError(data.error || "Failed to load quiz.");
+                    return;
+                }
+
+                questions = Array.isArray(data.questions) ? data.questions : [];
+                document.getElementById("title").textContent = data.topic;
+
+                const form = document.getElementById("quizForm");
+                const questionsList = document.getElementById("questionsList");
+                const submitRow = document.getElementById("submitRow");
+                questionsList.innerHTML = "";
+                submitRow.classList.add("is-hidden");
+
+                if (questions.length === 0) {
+                    showError("This quiz has no questions.");
+                    return;
+                }
+
+                const letters = ["A", "B", "C", "D", "E", "F"];
+
+                questions.forEach(function (q, i) {
+                    const div = document.createElement("div");
+                    div.className = "card";
+                    const optsHtml = q.options
+                        .map(function (opt, oIdx) {
+                            const badgeLetter = letters[oIdx] || String(oIdx + 1);
+                            return (
+                                '<label class="option-tile">' +
+                                '<input type="radio" name="q_' + q.id + '" value="' + oIdx + '"> ' +
+                                "<strong>" + badgeLetter + ".</strong> " +
+                                "<span>" + escapeHtml(opt) + "</span>" +
+                                "</label>"
+                            );
+                        })
+                        .join("");
+
+                    div.innerHTML =
+                        '<span class="question-number">Question ' + (i + 1) + " of " + questions.length + "</span>" +
+                        '<p class="question-stem">' + escapeHtml(q.stem) + "</p>" +
+                        optsHtml;
+                    questionsList.appendChild(div);
+                });
+
+                submitRow.classList.remove("is-hidden");
+
+                form.addEventListener("submit", async function (e) {
+                    e.preventDefault();
+                    hideError();
+
+                    const answers = [];
+                    for (let i = 0; i < questions.length; i += 1) {
+                        const q = questions[i];
+                        const checked = document.querySelector('input[name="q_' + q.id + '"]:checked');
+                        if (!checked) {
+                            showError("Please select an option for every question before submitting.");
+                            return;
+                        }
+                        answers.push({
+                            question_id: q.id,
+                            selected_index: Number(checked.value)
+                        });
+                    }
+
+                    const subRes = await fetch("/api/quizzes/" + encodeURIComponent(quizId) + "/attempts", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ answers: answers })
+                    });
+                    const subData = await subRes.json();
+
+                    if (!subRes.ok) {
+                        showError(subData.error || "Failed to submit quiz.");
+                        return;
+                    }
+
+                    window.location.href = "/results.html?attemptId=" + encodeURIComponent(subData.attempt_id);
+                });
+            } catch (err) {
+                document.getElementById("title").textContent = "Error";
+                showError("Network error while loading quiz.");
+            }
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

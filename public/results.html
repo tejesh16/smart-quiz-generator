@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Results - Smart Quiz Generator</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/create.html">
+                <span class="brand-logo">SQ</span>
+                <span>
+                    <span class="brand-title">Smart Quiz Generator</span>
+                    <span class="brand-sub">Super 300 Promptathon</span>
+                </span>
+            </a>
+            <nav>
+                <a href="/login.html">Login</a>
+                <a href="/create.html">Create Quiz</a>
+                <a href="/quiz.html?quizId=1" id="navTake">Take Quiz</a>
+                <a href="/results.html" id="navResults" class="active">Results</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="page-header">
+            <h1>Results &amp; Mistake Explanations</h1>
+            <p>Review your score, filter mistakes, and understand why each answer is right or wrong.</p>
+        </div>
+
+        <div id="summary">
+            <div class="card">Loading results...</div>
+        </div>
+
+        <div class="actions-row filter-bar is-hidden" id="filterBar">
+            <button type="button" id="filterAllBtn">All Questions</button>
+            <button type="button" class="btn-secondary" id="filterReviewBtn">Needs Review Only</button>
+            <button type="button" class="btn-secondary" id="filterCorrectBtn">Correct Only</button>
+        </div>
+
+        <div id="breakdown"></div>
+
+        <div class="actions-row">
+            <a href="/quiz.html?quizId=1" id="retakeBtn" class="btn-secondary">Retake This Quiz</a>
+            <a href="/create.html" class="btn-secondary">Create New Quiz</a>
+        </div>
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const attemptId = params.get("attemptId") || "1";
+        document.getElementById("navResults").href = "/results.html?attemptId=" + encodeURIComponent(attemptId);
+
+        let allReviewItems = [];
+        let currentFilter = "all";
+
+        function escapeHtml(str) {
+            return String(str || "")
+                .split("&").join("&amp;")
+                .split("<").join("&lt;")
+                .split(">").join("&gt;")
+                .split('"').join("&quot;");
+        }
+
+        function renderBreakdown() {
+            const breakdown = document.getElementById("breakdown");
+            breakdown.innerHTML = "";
+
+            const filtered = allReviewItems.filter(function (item) {
+                if (currentFilter === "review") return !item.is_correct;
+                if (currentFilter === "correct") return Boolean(item.is_correct);
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                breakdown.innerHTML = '<div class="card">No questions match this filter.</div>';
+                return;
+            }
+
+            filtered.forEach(function (item) {
+                const idx = item._origIndex;
+                const statusClass = item.is_correct ? "correct" : "incorrect";
+                const chipClass = item.is_correct ? "pass" : "fail";
+                const verdict = item.is_correct ? "Correct" : "Needs Review";
+                const card = document.createElement("div");
+                card.className = "card " + statusClass;
+                card.innerHTML =
+                    '<span class="status-chip ' + chipClass + '">Q' + (idx + 1) + " &middot; " + verdict + "</span>" +
+                    '<p class="question-stem">' + escapeHtml(item.stem) + "</p>" +
+                    '<div class="answer-grid">' +
+                    '<div class="answer-box"><span>Your Answer</span>' + escapeHtml(item.selected_option) + "</div>" +
+                    '<div class="answer-box"><span>Correct Answer</span>' + escapeHtml(item.correct_option) + "</div>" +
+                    "</div>" +
+                    '<div class="explanation-box"><strong>Why:</strong> ' + escapeHtml(item.explanation) + "</div>";
+                breakdown.appendChild(card);
+            });
+        }
+
+        function setFilter(mode) {
+            currentFilter = mode;
+            document.getElementById("filterAllBtn").className = mode === "all" ? "" : "btn-secondary";
+            document.getElementById("filterReviewBtn").className = mode === "review" ? "" : "btn-secondary";
+            document.getElementById("filterCorrectBtn").className = mode === "correct" ? "" : "btn-secondary";
+            renderBreakdown();
+        }
+
+        document.getElementById("filterAllBtn").addEventListener("click", function () { setFilter("all"); });
+        document.getElementById("filterReviewBtn").addEventListener("click", function () { setFilter("review"); });
+        document.getElementById("filterCorrectBtn").addEventListener("click", function () { setFilter("correct"); });
+
+        async function loadResults() {
+            const summary = document.getElementById("summary");
+
+            try {
+                const res = await fetch("/api/attempts/" + encodeURIComponent(attemptId) + "/results");
+                const data = await res.json();
+
+                if (!res.ok) {
+                    summary.innerHTML = '<div class="error">' + escapeHtml(data.error || "Could not load attempt results.") + "</div>";
+                    return;
+                }
+
+                if (data.quiz && data.quiz.id) {
+                    const qParam = encodeURIComponent(data.quiz.id);
+                    document.getElementById("navTake").href = "/quiz.html?quizId=" + qParam;
+                    document.getElementById("retakeBtn").href = "/quiz.html?quizId=" + qParam;
+                }
+
+                const total = Number(data.attempt.total_questions) || 1;
+                const score = Number(data.attempt.score) || 0;
+                const pct = Math.round((score / total) * 100);
+
+                summary.innerHTML =
+                    '<div class="score-banner">' +
+                    "<div>" +
+                    "<h2>" + escapeHtml(data.quiz.topic) + "</h2>" +
+                    '<div class="score-meta">Submitted at ' + escapeHtml(data.attempt.submitted_at) + "</div>" +
+                    "</div>" +
+                    '<div class="score-pill">' +
+                    "<strong>" + escapeHtml(score) + " / " + escapeHtml(total) + "</strong>" +
+                    "<span>" + pct + "% Accuracy</span>" +
+                    "</div>" +
+                    "</div>";
+
+                allReviewItems = (data.review || []).map(function (item, idx) {
+                    return Object.assign({}, item, { _origIndex: idx });
+                });
+
+                document.getElementById("filterBar").classList.remove("is-hidden");
+                renderBreakdown();
+            } catch (err) {
+                summary.innerHTML = '<div class="error">Network error while loading results.</div>';
+            }
+        }
+
+        loadResults();
+    </script>
+</body>
+
+</html>

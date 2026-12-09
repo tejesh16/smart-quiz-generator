@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Quiz &amp; AI Assistant</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <span class="brand-badge">SQ</span>
+                <span>Smart Quiz &amp; AI Assistant</span>
+            </div>
+            <div class="user-status is-hidden" id="headerUserStatus">
+                <button type="button" class="btn btn-compact"
+                    id="modeChatbotBtn">AI Chatbot</button>
+                <button type="button" class="btn btn-secondary btn-compact"
+                    id="modeQuizBtn">Quiz / Test</button>
+                <span id="headerUserLabel">Guest</span>
+                <button type="button" class="btn btn-secondary btn-compact"
+                    id="switchAccountBtn">Account</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- STEP 1: GET STARTED -->
+        <section id="step-welcome" class="centered-card">
+            <h1>Smart Quiz &amp; AI Study Assistant</h1>
+            <p>Create short practice quizzes from pasted course notes, take quizzes, and inspect mistake explanations
+                after submission.</p>
+            <button type="button" class="btn btn-full" id="getStartedBtn">Get Started</button>
+        </section>
+
+        <!-- STEP 2: LOGIN / SIGN IN -->
+        <section id="step-auth" class="centered-card is-hidden">
+            <h1 id="authHeading">Sign In</h1>
+            <p id="authSubtext">Sign in or create an account to continue.</p>
+
+            <div class="btn-row btn-row-tight">
+                <button type="button" class="btn" id="modeLoginBtn">Sign In</button>
+                <button type="button" class="btn btn-secondary" id="modeSignupBtn">Sign Up</button>
+            </div>
+
+            <form id="authForm" action="#" novalidate>
+                <div id="nameFieldGroup" class="is-hidden">
+                    <label for="authName">Full Name</label>
+                    <input id="authName" type="text" placeholder="Enter your name">
+                </div>
+
+                <label for="authEmail">Email</label>
+                <input id="authEmail" type="text" placeholder="student@gla.ac.in">
+
+                <label for="authPassword">Password</label>
+                <input id="authPassword" type="password" autocomplete="current-password" placeholder="Enter password">
+
+                <div class="btn-row">
+                    <button type="submit" class="btn btn-flex" id="authSubmitBtn">Sign In</button>
+                    <button type="button" class="btn btn-secondary" id="guestContinueBtn">Continue as Guest</button>
+                </div>
+            </form>
+
+            <div id="authMessage"></div>
+        </section>
+
+        <!-- STEP 3: SINGLE-MODE WORKSPACE (ONE TOOL AT A TIME) -->
+        <section id="step-studio" class="is-hidden">
+            <!-- MODE A: AI CHATBOT ONLY -->
+            <div class="panel" id="tool-chatbot">
+                <h2 class="panel-title">AI Study Chatbot</h2>
+                <p class="panel-sub">Chat with the study assistant, or send notes into Quiz / Test when ready.</p>
+
+                <div class="chat-log" id="chatLog">
+                    <div class="msg msg-ai">Hi! Ask a topic question or paste course notes, and I will help break down
+                        the key concepts.</div>
+                </div>
+
+                <form id="chatForm" action="#" novalidate>
+                    <label for="chatInput">Ask AI</label>
+                    <input id="chatInput" type="text" placeholder="e.g., Explain normalization in DBMS...">
+                    <div class="btn-row">
+                        <button type="submit" class="btn" id="sendChatBtn">Send</button>
+                        <button type="button" class="btn btn-secondary" id="useChatInQuizBtn">Send to Quiz /
+                            Test</button>
+                    </div>
+                </form>
+                <div id="chatError"></div>
+            </div>
+
+            <!-- MODE B: QUIZ / TEST ONLY (CREATE -> TAKE -> RESULTS) -->
+            <div class="panel is-hidden" id="tool-quiz">
+                <div class="btn-row btn-row-spaced">
+                    <button type="button" class="btn btn-secondary btn-compact"
+                        data-page="create">Create Quiz</button>
+                    <button type="button" class="btn btn-secondary btn-compact"
+                        data-page="take">Take Quiz</button>
+                    <button type="button" class="btn btn-secondary btn-compact"
+                        data-page="results">Results</button>
+                </div>
+
+                <div id="page-create">
+                    <h2 class="panel-title">Create Quiz</h2>
+                    <p class="panel-sub">Paste course notes and choose how many questions to generate.</p>
+
+                    <form id="quizCreateForm" action="#" novalidate>
+                        <label for="quizTopic">Topic (Optional)</label>
+                        <input id="quizTopic" type="text" placeholder="e.g., Half Adder & Full Adder">
+
+                        <label for="questionCount">Number of Questions</label>
+                        <select id="questionCount">
+                            <option value="3">3 Questions</option>
+                            <option value="5" selected>5 Questions</option>
+                            <option value="8">8 Questions</option>
+                            <option value="10">10 Questions</option>
+                        </select>
+
+                        <label for="quizNotes">Course Notes *</label>
+                        <textarea id="quizNotes" rows="5" placeholder="Paste your course notes here..."></textarea>
+
+                        <div class="btn-row">
+                            <button type="submit" class="btn" id="createQuizBtn">Create Quiz</button>
+                            <button type="button" class="btn btn-secondary" id="verifyUiBtn">Check Interface</button>
+                        </div>
+                        <div id="quizCreateMsg"></div>
+                    </form>
+                </div>
+
+                <div id="page-take" class="is-hidden">
+                    <h2 class="panel-title" id="takeQuizTitle">Take Quiz</h2>
+                    <p class="panel-sub">Answers and explanations stay hidden until you submit.</p>
+                    <form id="quizTakeForm">
+                        <div id="quizTakeQuestions"></div>
+                        <div id="quizTakeActions" class="btn-row is-hidden">
+                            <button type="submit" class="btn">Submit Quiz</button>
+                        </div>
+                    </form>
+                    <div id="quizTakeMsg"></div>
+                </div>
+
+                <div id="page-results" class="is-hidden">
+                    <h2 class="panel-title">Results &amp; Mistake Explanations</h2>
+                    <p class="panel-sub" id="resultsSummary">Submit a quiz attempt to view results.</p>
+                    <div id="resultsList"></div>
+                    <div class="btn-row">
+                        <button type="button" class="btn btn-secondary" data-page="create">Create Another Quiz</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let authMode = "login";
+        let activeTool = "chatbot";
+        let lastAssistantReply = "";
+        let currentQuizId = 1;
+        let currentAttemptId = 1;
+
+        function showStep(stepName) {
+            document.getElementById("step-welcome").classList.toggle("is-hidden", stepName !== "welcome");
+            document.getElementById("step-auth").classList.toggle("is-hidden", stepName !== "auth");
+            document.getElementById("step-studio").classList.toggle("is-hidden", stepName !== "studio");
+            document.getElementById("headerUserStatus").classList.toggle("is-hidden", stepName !== "studio");
+        }
+
+        function showTool(toolName) {
+            activeTool = toolName;
+            document.getElementById("tool-chatbot").classList.toggle("is-hidden", toolName !== "chatbot");
+            document.getElementById("tool-quiz").classList.toggle("is-hidden", toolName !== "quiz");
+
+            const chatBtn = document.getElementById("modeChatbotBtn");
+            const quizBtn = document.getElementById("modeQuizBtn");
+            chatBtn.className = toolName === "chatbot" ? "btn btn-compact" : "btn btn-secondary btn-compact";
+            quizBtn.className = toolName === "quiz" ? "btn btn-compact" : "btn btn-secondary btn-compact";
+        }
+
+        function showQuizPage(pageName) {
+            showTool("quiz");
+            ["create", "take", "results"].forEach(function (p) {
+                document.getElementById("page-" + p).classList.toggle("is-hidden", p !== pageName);
+            });
+            if (pageName === "take") loadTakePage(currentQuizId);
+            if (pageName === "results") loadResultsPage(currentAttemptId);
+        }
+
+        document.getElementById("modeChatbotBtn").addEventListener("click", function () {
+            showTool("chatbot");
+        });
+
+        document.getElementById("modeQuizBtn").addEventListener("click", function () {
+            showQuizPage("create");
+        });
+
+        document.querySelectorAll("[data-page]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                showQuizPage(btn.getAttribute("data-page"));
+            });
+        });
+
+        function getUser() {
+            try {
+                return JSON.parse(localStorage.getItem("sqg_user") || "null");
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function updateHeaderUser() {
+            const u = getUser();
+            document.getElementById("headerUserLabel").textContent =
+                u && u.name ? u.name + " (" + u.user_id + ")" : "Guest";
+        }
+
+        function setAuthMode(mode) {
+            authMode = mode;
+            const isSignup = mode === "signup";
+            document.getElementById("authHeading").textContent = isSignup ? "Create Account" : "Sign In";
+            document.getElementById("authSubtext").textContent = isSignup
+                ? "Create an account to continue."
+                : "Sign in to your account to continue.";
+            document.getElementById("nameFieldGroup").classList.toggle("is-hidden", !isSignup);
+            document.getElementById("authPassword").autocomplete = isSignup ? "new-password" : "current-password";
+            document.getElementById("authSubmitBtn").textContent = isSignup ? "Sign Up & Continue" : "Sign In";
+            document.getElementById("modeLoginBtn").className = isSignup ? "btn btn-secondary" : "btn";
+            document.getElementById("modeSignupBtn").className = isSignup ? "btn" : "btn btn-secondary";
+            document.getElementById("authMessage").innerHTML = "";
+        }
+
+        document.getElementById("getStartedBtn").addEventListener("click", function () {
+            showStep("auth");
+        });
+
+        document.getElementById("switchAccountBtn").addEventListener("click", function () {
+            showStep("auth");
+        });
+
+        document.getElementById("modeLoginBtn").addEventListener("click", function () {
+            setAuthMode("login");
+        });
+
+        document.getElementById("modeSignupBtn").addEventListener("click", function () {
+            setAuthMode("signup");
+        });
+
+        document.getElementById("guestContinueBtn").addEventListener("click", function () {
+            localStorage.removeItem("sqg_user");
+            updateHeaderUser();
+            showStep("studio");
+            showTool("chatbot");
+        });
+
+        document.getElementById("authForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const msgBox = document.getElementById("authMessage");
+            msgBox.innerHTML = "";
+
+            const email = document.getElementById("authEmail").value.trim();
+            const password = document.getElementById("authPassword").value;
+            const name = document.getElementById("authName").value.trim();
+
+            const endpoint = authMode === "signup" ? "/api/auth/register" : "/api/auth/login";
+            const payload = authMode === "signup"
+                ? { name: name, email: email, password: password, role: "student" }
+                : { email: email, password: password };
+
+            const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                msgBox.innerHTML = '<div class="alert-err">' + (data.error || "Authentication failed") + "</div>";
+                return;
+            }
+
+            localStorage.setItem("sqg_user", JSON.stringify(data));
+            updateHeaderUser();
+            showStep("studio");
+            showTool("chatbot");
+        });
+
+        document.getElementById("verifyUiBtn").addEventListener("click", function () {
+            const formCount = document.querySelectorAll("form").length;
+            const btnCount = document.querySelectorAll("button").length;
+            const hasAllViews = ["tool-chatbot", "page-create", "page-take", "page-results"].every(function (id) {
+                return Boolean(document.getElementById(id));
+            });
+            document.getElementById("quizCreateMsg").innerHTML = hasAllViews
+                ? '<div class="alert-ok">Interface check passed: All single-mode views, ' + formCount + " forms, and " + btnCount + " buttons are present.</div>"
+                : '<div class="alert-err">Interface check failed: Missing one or more views.</div>';
+        });
+
+        document.getElementById("chatForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const errBox = document.getElementById("chatError");
+            errBox.innerHTML = "";
+            const input = document.getElementById("chatInput");
+            const text = input.value.trim();
+            if (!text) {
+                errBox.innerHTML = '<div class="alert-err">Type a question or topic first.</div>';
+                return;
+            }
+
+            const log = document.getElementById("chatLog");
+            const userBubble = document.createElement("div");
+            userBubble.className = "msg msg-user";
+            userBubble.textContent = text;
+            log.appendChild(userBubble);
+            input.value = "";
+
+            const notes = document.getElementById("quizNotes").value;
+            const res = await fetch("/api/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: text, notes: notes })
+            });
+            const data = await res.json();
+
+            const aiBubble = document.createElement("div");
+            aiBubble.className = "msg msg-ai";
+            aiBubble.textContent = res.ok ? data.reply : (data.error || "Could not reply.");
+            log.appendChild(aiBubble);
+            log.scrollTop = log.scrollHeight;
+            if (res.ok) lastAssistantReply = data.reply;
+        });
+
+        document.getElementById("useChatInQuizBtn").addEventListener("click", function () {
+            const notesBox = document.getElementById("quizNotes");
+            const content = lastAssistantReply || document.getElementById("chatLog").lastElementChild.textContent;
+            notesBox.value = notesBox.value.trim() ? notesBox.value.trim() + "\n\n" + content : content;
+            showQuizPage("create");
+        });
+
+        document.getElementById("quizCreateForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+            const msg = document.getElementById("quizCreateMsg");
+            msg.innerHTML = "";
+            const notes = document.getElementById("quizNotes").value;
+            if (!notes.trim()) {
+                msg.innerHTML = '<div class="alert-err">Course notes cannot be empty. Please paste notes first.</div>';
+                return;
+            }
+
+            const btn = document.getElementById("createQuizBtn");
+            btn.disabled = true;
+            btn.textContent = "Creating...";
+
+            try {
+                const u = getUser();
+                const res = await fetch("/api/quizzes", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-user-id": (u && u.user_id) || "guest_student"
+                    },
+                    body: JSON.stringify({
+                        topic: document.getElementById("quizTopic").value,
+                        source_text: notes,
+                        question_count: Number(document.getElementById("questionCount").value) || 5
+                    })
+                });
+                const rawText = await res.text();
+                let data = {};
+                try { data = JSON.parse(rawText); } catch (parseErr) { }
+
+                if (!res.ok) {
+                    msg.innerHTML = '<div class="alert-err">' + (data.error || rawText || ("HTTP " + res.status)) + "</div>";
+                    return;
+                }
+
+                currentQuizId = data.id;
+                showQuizPage("take");
+            } catch (err) {
+                msg.innerHTML = '<div class="alert-err">Request error: ' + (err && err.message ? err.message : "Failed to reach server") + "</div>";
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Create Quiz";
+            }
+        });
+
+        async function loadTakePage(quizId) {
+            const form = document.getElementById("quizTakeForm");
+            const questionsBox = document.getElementById("quizTakeQuestions");
+            const actionsBox = document.getElementById("quizTakeActions");
+            const msg = document.getElementById("quizTakeMsg");
+            questionsBox.innerHTML = "Loading quiz...";
+            actionsBox.classList.add("is-hidden");
+            msg.innerHTML = "";
+
+            const res = await fetch("/api/quizzes/" + quizId + "?view=take");
+            const data = await res.json();
+            if (!res.ok) {
+                questionsBox.innerHTML = "";
+                msg.innerHTML = '<div class="alert-err">' + (data.error || "Quiz not found.") + "</div>";
+                return;
+            }
+
+            currentQuizId = data.id;
+            document.getElementById("takeQuizTitle").textContent = "Take Quiz — " + data.topic;
+            const letters = ["A", "B", "C", "D"];
+
+            questionsBox.innerHTML =
+                (data.questions || []).map(function (q, idx) {
+                    return (
+                        '<div class="quiz-question-block">' +
+                        '<div class="quiz-question-title">Q' + (idx + 1) + ". " + q.stem + "</div>" +
+                        q.options.map(function (opt, oIdx) {
+                            return (
+                                '<label class="option-label">' +
+                                '<input type="radio" name="q_' + q.id + '" value="' + oIdx + '"> ' +
+                                "<strong>" + (letters[oIdx] || oIdx + 1) + ".</strong> <span>" + opt + "</span>" +
+                                "</label>"
+                            );
+                        }).join("") +
+                        "</div>"
+                    );
+                }).join("");
+            actionsBox.classList.remove("is-hidden");
+
+            form.onsubmit = async function (ev) {
+                ev.preventDefault();
+                msg.innerHTML = "";
+
+                const answers = [];
+                const questionList = Array.isArray(data.questions) ? data.questions : [];
+                for (let i = 0; i < questionList.length; i += 1) {
+                    const q = questionList[i];
+                    const checked = form.querySelector('input[name="q_' + q.id + '"]:checked');
+                    if (!checked) {
+                        msg.innerHTML = '<div class="alert-err">Please answer every question before submitting.</div>';
+                        return;
+                    }
+                    answers.push({
+                        question_id: Number(q.id),
+                        selected_index: Number(checked.value)
+                    });
+                }
+
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = "Submitting...";
+                }
+
+                try {
+                    const subRes = await fetch("/api/quizzes/" + currentQuizId + "/attempts", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ answers: answers })
+                    });
+                    const rawText = await subRes.text();
+                    let subData = {};
+                    try {
+                        subData = JSON.parse(rawText);
+                    } catch (parseErr) { }
+
+                    if (!subRes.ok || !subData.attempt_id) {
+                        msg.innerHTML =
+                            '<div class="alert-err">' +
+                            (subData.error || rawText || ("Submission failed (HTTP " + subRes.status + ")")) +
+                            "</div>";
+                        return;
+                    }
+
+                    currentAttemptId = Number(subData.attempt_id);
+                    showQuizPage("results");
+                } catch (err) {
+                    msg.innerHTML =
+                        '<div class="alert-err">Network error while submitting: ' +
+                        (err && err.message ? err.message : "Request failed") +
+                        "</div>";
+                } finally {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = "Submit Quiz";
+                    }
+                }
+            };
+        }
+
+        async function loadResultsPage(attemptId) {
+            const list = document.getElementById("resultsList");
+            list.innerHTML = "Loading results...";
+            const res = await fetch("/api/attempts/" + attemptId + "/results");
+            const data = await res.json();
+            if (!res.ok) {
+                list.innerHTML = '<div class="alert-err">' + (data.error || "No attempt results found yet.") + "</div>";
+                return;
+            }
+
+            document.getElementById("resultsSummary").textContent =
+                data.quiz.topic + " — Score: " + data.attempt.score + " / " + data.attempt.total_questions;
+
+            list.innerHTML = (data.review || []).map(function (item, idx) {
+                return (
+                    '<div class="review-item">' +
+                    "<strong>Q" + (idx + 1) + (item.is_correct ? " • Correct" : " • Needs Review") + "</strong>" +
+                    '<div class="review-stem">' + item.stem + "</div>" +
+                    '<div class="review-meta">Your Answer: ' + item.selected_option + " | Correct: " + item.correct_option + "</div>" +
+                    '<div class="review-why">Explanation: ' + item.explanation + "</div>" +
+                    "</div>"
+                );
+            }).join("");
+        }
+
+        showStep("welcome");
+    </script>
+</body>
+
+</html>

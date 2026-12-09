@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Smart Quiz Generator</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/create.html">
+                <span class="brand-logo">SQ</span>
+                <span>
+                    <span class="brand-title">Smart Quiz Generator</span>
+                    <span class="brand-sub">Super 300 Promptathon</span>
+                </span>
+            </a>
+            <nav>
+                <a href="/login.html" class="active">Login</a>
+                <a href="/create.html">Create Quiz</a>
+                <a href="/quiz.html?quizId=1">Take Quiz</a>
+                <a href="/results.html?attemptId=1">Results</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="page-header">
+            <h1>Student &amp; Peer Tutor Login</h1>
+            <p>Sign in or create an account so your created quizzes track your user ID.</p>
+        </div>
+
+        <div class="card" id="sessionBox">
+            <p id="sessionText">Currently using: <strong>guest_student</strong></p>
+            <button type="button" class="btn-secondary" id="logoutBtn">Reset to Guest</button>
+        </div>
+
+        <div class="card">
+            <div class="actions-row auth-tabs">
+                <button type="button" id="tabLoginBtn">Sign In</button>
+                <button type="button" class="btn-secondary" id="tabRegisterBtn">Create Account</button>
+            </div>
+
+            <form id="loginForm" action="#" novalidate>
+                <div class="field-group">
+                    <label for="loginEmail">Email</label>
+                    <input id="loginEmail" type="text" placeholder="student@gla.ac.in">
+                </div>
+                <div class="field-group">
+                    <label for="loginPassword">Password</label>
+                    <input id="loginPassword" type="password" autocomplete="current-password"
+                        placeholder="Enter password">
+                </div>
+                <button type="submit" id="loginSubmit">Sign In</button>
+            </form>
+
+            <form id="registerForm" action="#" class="is-hidden" novalidate>
+                <div class="field-group">
+                    <label for="regName">Full Name</label>
+                    <input id="regName" type="text" placeholder="Your name">
+                </div>
+                <div class="field-group">
+                    <label for="regEmail">Email</label>
+                    <input id="regEmail" type="text" placeholder="you@gla.ac.in">
+                </div>
+                <div class="field-group">
+                    <label for="regPassword">Password <span class="hint">(At least 4 characters)</span></label>
+                    <input id="regPassword" type="password" autocomplete="new-password" placeholder="Create password">
+                </div>
+                <button type="submit" id="regSubmit">Create Account &amp; Continue</button>
+            </form>
+
+            <div id="authMsg"></div>
+        </div>
+    </main>
+
+    <script>
+        const sessionText = document.getElementById("sessionText");
+        const authMsg = document.getElementById("authMsg");
+        const loginForm = document.getElementById("loginForm");
+        const registerForm = document.getElementById("registerForm");
+        const tabLoginBtn = document.getElementById("tabLoginBtn");
+        const tabRegisterBtn = document.getElementById("tabRegisterBtn");
+
+        function refreshSessionUI() {
+            const savedUser = localStorage.getItem("sqg_user");
+            if (savedUser) {
+                try {
+                    const u = JSON.parse(savedUser);
+                    sessionText.innerHTML =
+                        "Signed in as <strong>" + u.name + "</strong> (" + u.email + " &middot; ID: <code>" + u.user_id + "</code>)";
+                    return;
+                } catch (e) { }
+            }
+            sessionText.innerHTML = "Currently using: <strong>guest_student</strong>";
+        }
+
+        tabLoginBtn.addEventListener("click", function () {
+            loginForm.classList.remove("is-hidden");
+            registerForm.classList.add("is-hidden");
+            tabLoginBtn.className = "";
+            tabRegisterBtn.className = "btn-secondary";
+            authMsg.innerHTML = "";
+        });
+
+        tabRegisterBtn.addEventListener("click", function () {
+            registerForm.classList.remove("is-hidden");
+            loginForm.classList.add("is-hidden");
+            tabRegisterBtn.className = "";
+            tabLoginBtn.className = "btn-secondary";
+            authMsg.innerHTML = "";
+        });
+
+        document.getElementById("logoutBtn").addEventListener("click", function () {
+            localStorage.removeItem("sqg_user");
+            refreshSessionUI();
+            authMsg.innerHTML = '<div class="success-toast">Switched back to guest_student.</div>';
+        });
+
+        loginForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            authMsg.innerHTML = "";
+            const email = document.getElementById("loginEmail").value.trim();
+            const password = document.getElementById("loginPassword").value;
+
+            const res = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: email, password: password })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                authMsg.innerHTML = '<div class="error">' + data.error + "</div>";
+                return;
+            }
+            localStorage.setItem("sqg_user", JSON.stringify(data));
+            refreshSessionUI();
+            window.location.href = "/create.html";
+        });
+
+        registerForm.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            authMsg.innerHTML = "";
+            const name = document.getElementById("regName").value.trim();
+            const email = document.getElementById("regEmail").value.trim();
+            const password = document.getElementById("regPassword").value;
+
+            const res = await fetch("/api/auth/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: name, email: email, password: password, role: "student" })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                authMsg.innerHTML = '<div class="error">' + data.error + "</div>";
+                return;
+            }
+            localStorage.setItem("sqg_user", JSON.stringify(data));
+            refreshSessionUI();
+            window.location.href = "/create.html";
+        });
+
+        refreshSessionUI();
+    </script>
+</body>
+
+</html>
